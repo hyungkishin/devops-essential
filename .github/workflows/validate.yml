@@ -1,0 +1,38 @@
+name: Validate learning materials
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  materials-and-labs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check repository guard behavior
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+      - name: Check public files and local links
+        run: python3 scripts/check_repo.py
+      - name: Check shell syntax
+        run: find labs -name '*.sh' -print0 | xargs -0 -n1 bash -n
+      - name: Check diff whitespace
+        run: git show --format= --check HEAD
+      - name: Verify network scenarios
+        run: python3 labs/networking/verify.py
+      - name: Build Linux exercise
+        run: docker build -t devops-linux-lab:ci labs/linux
+      - name: Verify Linux exercise
+        run: >-
+          docker run --rm --network none --read-only
+          --tmpfs /tmp:rw,nosuid,nodev,size=32m
+          --memory 128m --cpus 1 --pids-limit 64
+          --cap-drop ALL --security-opt no-new-privileges
+          devops-linux-lab:ci
